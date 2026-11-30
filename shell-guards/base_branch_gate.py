@@ -43,7 +43,22 @@ unexpected error fails open without blocking.
 """
 
 import re
+import os
+import shutil
 import subprocess
+
+_GIT_EXE_CACHE = ("", None)
+
+
+def _git_spawn_kwargs() -> dict:
+    global _GIT_EXE_CACHE
+    if os.name != "posix":
+        return {}
+    path_env = os.environ.get("PATH", "")
+    if _GIT_EXE_CACHE[0] != path_env:
+        _GIT_EXE_CACHE = (path_env, shutil.which("git", path=path_env))
+    exe = _GIT_EXE_CACHE[1]
+    return {"executable": exe, "close_fds": False} if exe and os.path.dirname(exe) else {}
 from pathlib import Path
 from typing import Optional
 
@@ -100,6 +115,7 @@ def default_branch(repo_dir: str) -> Optional[str]:
             capture_output=True,
             text=True,
             timeout=5,
+            **_git_spawn_kwargs(),
         )
     except Exception:
         return None
@@ -160,6 +176,7 @@ def _current_head(repo_dir: str) -> Optional[str]:
             capture_output=True,
             text=True,
             timeout=5,
+            **_git_spawn_kwargs(),
         )
         if result.returncode != 0:
             return None
@@ -169,6 +186,7 @@ def _current_head(repo_dir: str) -> Optional[str]:
             capture_output=True,
             text=True,
             timeout=5,
+            **_git_spawn_kwargs(),
         )
     except Exception:
         return None
@@ -382,6 +400,8 @@ def _statement_block(statement: str, cwd: Optional[str], raw: str) -> Optional[s
 
 def _check(command: str, workdir) -> Optional[str]:
     if not command.strip():
+        return None
+    if "git" not in command and "gh" not in command and "az" not in command:
         return None
     raw = hermes_home_gate._strip_heredocs(command)
     masked = _mask(raw)

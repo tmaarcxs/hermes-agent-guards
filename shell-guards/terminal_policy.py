@@ -10,7 +10,7 @@ from typing import Any, Optional
 
 from . import hermes_home_gate
 
-_START = r"(?:^|[;&|\n(`{]|\$\(|\bthen\b|\bdo\b|\belse\b)\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:sudo\s+|command\s+)?"
+_START = r"(?:^|[;&|\n(`{]|\$\(|\bthen\b|\bdo\b|\belse\b)[ \t]*(?:[A-Za-z_][A-Za-z0-9_]*=\S*[ \t]+)*(?:sudo\s+|command\s+)?"
 _SEGMENT_END = re.compile(r"[;\n]|&&|\|\|")
 _QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
 _LOOP = re.compile(r"\b(?:for|while|until)\b")
@@ -115,10 +115,10 @@ def _gh_auth_blocked(blanked: str, source: str) -> bool:
 
 def terminal_violations(command: str) -> list[str]:
     found = []
-    home = hermes_home_gate.hermes_home_violations(command)
+    source = hermes_home_gate._strip_heredocs(command)
+    home = hermes_home_gate.hermes_home_violations(command, blanked=source)
     if home:
         found.extend(home)
-    source = hermes_home_gate._strip_heredocs(command)
     command = _QUOTED.sub("''", source)
     if not found and _loop_starts(command):
         starts = _loop_starts(command)

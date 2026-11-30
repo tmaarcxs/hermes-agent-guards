@@ -19,7 +19,22 @@ error, missing git binary and git timeout fails open.
 """
 
 import re
+import os
+import shutil
 import subprocess
+
+_GIT_EXE_CACHE = ("", None)
+
+
+def _git_spawn_kwargs() -> dict:
+    global _GIT_EXE_CACHE
+    if os.name != "posix":
+        return {}
+    path_env = os.environ.get("PATH", "")
+    if _GIT_EXE_CACHE[0] != path_env:
+        _GIT_EXE_CACHE = (path_env, shutil.which("git", path=path_env))
+    exe = _GIT_EXE_CACHE[1]
+    return {"executable": exe, "close_fds": False} if exe and os.path.dirname(exe) else {}
 from pathlib import Path
 from typing import Any, List, Optional
 
@@ -99,7 +114,8 @@ def _home() -> Path:
 def _git(path: Path, *args: str) -> Optional[str]:
     try:
         proc = subprocess.run(
-            ["git", "-C", str(path), *args], capture_output=True, text=True, timeout=_GIT_TIMEOUT
+            ["git", "-C", str(path), *args], capture_output=True, text=True, timeout=_GIT_TIMEOUT,
+            **_git_spawn_kwargs(),
         )
     except Exception:
         return None
@@ -499,12 +515,17 @@ def terminal_block(command: str, base_cwd: Optional[str] = None, depth: int = 0)
     python heredoc body contributes the paths its creation calls write.
     """
     raw = str(command or "")
-    for candidate in _python_heredoc_targets(raw):
-        resolved = _resolve(candidate, base_cwd)
-        if resolved is not None and _installed_checkout(resolved) is not None:
-            return _message("terminal", resolved)
-    blanked = _paths._strip_heredoc_bodies(raw)
+    if "<<" in raw:
+        for candidate in _python_heredoc_targets(raw):
+            resolved = _resolve(candidate, base_cwd)
+            if resolved is not None and _installed_checkout(resolved) is not None:
+                return _message("terminal", resolved)
+        blanked = _paths._strip_heredoc_bodies(raw)
+    else:
+        blanked = raw
     for cwd, segment in _paths._segments(blanked, base_cwd):
+        if not segment or segment.isspace():
+            continue
         tokens = _paths._tokens(segment.strip("()"))
         if _segment_allowed(tokens, segment):
             continue

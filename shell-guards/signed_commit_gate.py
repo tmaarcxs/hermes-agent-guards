@@ -22,7 +22,21 @@ timeout or doubt; never touches the network, never runs gpg or ssh-keygen.
 import os
 import re
 import shutil
+import shutil
 import subprocess
+
+_GIT_EXE_CACHE = ("", None)
+
+
+def _git_spawn_kwargs() -> dict:
+    global _GIT_EXE_CACHE
+    if os.name != "posix":
+        return {}
+    path_env = os.environ.get("PATH", "")
+    if _GIT_EXE_CACHE[0] != path_env:
+        _GIT_EXE_CACHE = (path_env, shutil.which("git", path=path_env))
+    exe = _GIT_EXE_CACHE[1]
+    return {"executable": exe, "close_fds": False} if exe and os.path.dirname(exe) else {}
 import urllib.parse
 from typing import Any, Optional
 
@@ -55,10 +69,20 @@ def _run(args, cwd, timeout=_TIMEOUT_S):
     """One git subprocess, fail-open: any error, non-zero exit or timeout returns None."""
     if not args or args[0] is None:
         return None
+    run_args = args
+    run_cwd = cwd
+    spawn_kw = {}
+    if args[0] == "git":
+        if cwd is not None:
+            run_args = ["git", "-C", str(cwd), *args[1:]]
+            run_cwd = None
+        if run_cwd is None:
+            spawn_kw = _git_spawn_kwargs()
     try:
         result = subprocess.run(
-            args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+            run_args, cwd=run_cwd, capture_output=True, text=True, timeout=timeout,
             env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            **spawn_kw,
         )
     except (OSError, ValueError, subprocess.SubprocessError):
         return None

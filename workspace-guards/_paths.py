@@ -91,6 +91,7 @@ def _outside_quote_split(command: str, pattern: str) -> list[str]:
     current: list[str] = []
     quote = None
     index = 0
+    compiled = re.compile(pattern)
     while index < len(command):
         char = command[index]
         if quote:
@@ -108,7 +109,7 @@ def _outside_quote_split(command: str, pattern: str) -> list[str]:
             current.append(char)
             index += 1
             continue
-        match = re.match(pattern, command[index:])
+        match = compiled.match(command, index)
         if match:
             parts.append("".join(current))
             current = []
