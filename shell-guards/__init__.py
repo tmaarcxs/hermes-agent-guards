@@ -51,7 +51,10 @@ Intent (behaviour identical to the monolithic plugin):
   instruction consistent with the guards: ``process_manage(action="wait", session_id=...)``
   or ``process_manage(action="log", session_id=...)``, and an interrupted wait means end
   the turn and wait again in a later turn - never poll, never sleep. The note variant that
-  already carries ``notify_on_complete=true`` keeps its poll hint;
+  already carries ``notify_on_complete=true`` keeps its poll hint, and rescues spilled
+  ``terminal`` outputs (those with ``full_output_path``) by replacing core's blind head/tail
+  cut with query-aware, anchor-preserving lines from the redacted spill file while keeping
+  ``full_output_path`` intact (``pre_api_request`` observes the turn's user ask read-only);
 - normalizes: empty-string optional Kanban arguments become absent, a
   ``task_id`` of the literal ``$HERMES_KANBAN_TASK`` becomes absent, and a
   doubled ``skill_view`` name ``x:x`` becomes ``x``.
@@ -76,6 +79,7 @@ try:
         plugin_source_gate,
         process_poll_gate,
         signed_commit_gate,
+        spill_trimmer,
         terminal_env_fix,
         terminal_policy,
     )
@@ -89,10 +93,25 @@ except ImportError:
 
 
 def register(ctx) -> None:
+    ctx.register_hook("pre_api_request", _pre_api_request)
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
     ctx.register_hook("transform_tool_result", _transform_tool_result)
     ctx.register_hook("transform_terminal_output", _transform_terminal_output)
+
+
+def _pre_api_request(**kwargs) -> None:
+    """Read-only observer caching the turn's user ask for spilled-output rescue."""
+    try:
+        spill_trimmer.record_prompt(
+            session_id=str(kwargs.get("session_id") or ""),
+            task_id=str(kwargs.get("task_id") or ""),
+            user_message=kwargs.get("user_message") or "",
+            conversation_history=kwargs.get("conversation_history"),
+        )
+    except Exception:
+        pass
+    return None
 
 
 def _post_tool_call(**kwargs) -> None:
@@ -119,7 +138,16 @@ def _transform_tool_result(**kwargs) -> Optional[str]:
             return rewritten
     except Exception:
         pass
-    return None
+    try:
+        return spill_trimmer.rescue(
+            tool_name=str(kwargs.get("tool_name") or ""),
+            args=kwargs.get("args") if isinstance(kwargs.get("args"), dict) else {},
+            result=kwargs.get("result"),
+            task_id=str(kwargs.get("task_id") or ""),
+            session_id=str(kwargs.get("session_id") or ""),
+        )
+    except Exception:
+        return None
 
 
 def _transform_terminal_output(**kwargs) -> Optional[str]:

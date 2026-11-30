@@ -1,5 +1,5 @@
 name: shell-guards
-version: "0.15.2"
+version: "0.16.0"
 description: >
   Also block recursive find/grep -r/rg over the user home or / (with the Hermes home, installs and
   benchmarks), and keep a recursive grep out of node_modules, .git and .venv unless the command names
@@ -56,17 +56,22 @@ description: >
   `terminal(command=..., background=true, notify=true)` replacement - the
   host's own deadline kill produces a result no transform hook sees, so those
   deaths stay silent).
+  Also replaces blind head/tail truncation on spilled terminal outputs
+  (those carrying full_output_path) with query-aware, anchor-preserving lines
+  read from the redacted spill file while preserving full_output_path.
   Matches commands at command-word position
   outside quoted strings, so mentions in strings, grep patterns and python
   bodies pass; it catches slips, not deliberate evasion, and fails open.
 author: "shard-guard"
 kind: standalone
 hooks:
+  - pre_api_request
   - pre_tool_call
   - post_tool_call
   - transform_tool_result
   - transform_terminal_output
 provides_hooks:
+  - pre_api_request
   - pre_tool_call
   - post_tool_call
   - transform_tool_result
