@@ -538,9 +538,13 @@ def _resolved_cwd(args: dict, kwargs: dict) -> Optional[str]:
     workdir = str(args.get("workdir") or "").strip()
     if workdir:
         return workdir
+    import sys
+    tt = sys.modules.get("tools.terminal_tool")
+    if tt is None:
+        return _config_cwd()
     try:
         from tools.approval_context import get_current_session_key
-        from tools.terminal_tool import get_session_cwd
+        get_session_cwd = tt.get_session_cwd
     except Exception:
         return _config_cwd()
     try:

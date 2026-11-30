@@ -194,8 +194,13 @@ def check(tool_name: str, args) -> Optional[str]:
     """``pre_tool_call``: block the incident dispatch shape, fail open on everything else."""
     if tool_name != "terminal" or not isinstance(args, dict):
         return None
+    command = str(args.get("command") or "")
+    if "paas-promote" not in command:
+        return None
     try:
-        for statement in _STATEMENTS.split(str(args.get("command") or "")):
+        for statement in _STATEMENTS.split(command):
+            if "paas-promote" not in statement:
+                continue
             blocked = _statement_block(statement)
             if blocked:
                 return blocked

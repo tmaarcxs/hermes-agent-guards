@@ -467,9 +467,49 @@ def _run(job):
         _unregister_job(job)
 
 
+_FILE_CACHE_LOCK = threading.Lock()
+_YAML_CACHE = {}
+_JSON_CACHE = {}
+
+
+def _load_yaml_cached(path):
+    path = Path(path)
+    st = path.stat()
+    key = str(path)
+    sig = (st.st_mtime_ns, st.st_size)
+    with _FILE_CACHE_LOCK:
+        hit = _YAML_CACHE.get(key)
+        if hit is not None and hit[0] == sig:
+            return hit[1]
+    import hermes_yaml
+    data = hermes_yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+    with _FILE_CACHE_LOCK:
+        if len(_YAML_CACHE) > 32:
+            _YAML_CACHE.clear()
+        _YAML_CACHE[key] = (sig, data)
+    return data
+
+
+def _load_json_cached(path):
+    path = Path(path)
+    st = path.stat()
+    key = str(path)
+    sig = (st.st_mtime_ns, st.st_size)
+    with _FILE_CACHE_LOCK:
+        hit = _JSON_CACHE.get(key)
+        if hit is not None and hit[0] == sig:
+            return hit[1]
+    data = json.loads(path.read_text(encoding='utf-8'))
+    with _FILE_CACHE_LOCK:
+        if len(_JSON_CACHE) > 32:
+            _JSON_CACHE.clear()
+        _JSON_CACHE[key] = (sig, data)
+    return data
+
+
 def _connection(home):
     from agent.secret_scope import get_secret
-    cfg = json.loads((Path(home) / 'hindsight' / 'config.json').read_text(encoding='utf-8'))
+    cfg = _load_json_cached(Path(home) / 'hindsight' / 'config.json')
     url = cfg.get('api_url') or get_secret('HINDSIGHT_API_URL', '')
     key = cfg.get('apiKey') or cfg.get('api_key') or get_secret('HINDSIGHT_API_KEY', '')
     if not isinstance(url, str) or not url.startswith(('http://', 'https://')):
@@ -488,8 +528,7 @@ def _http(method, url, key, body=None):
 
 def cron_route(home):
     """Provider/model selected for cron jobs; empty means the main model."""
-    import hermes_yaml
-    cron = (hermes_yaml.safe_load((Path(home) / 'config.yaml').read_text(encoding='utf-8')) or {}).get('cron') or {}
+    cron = (_load_yaml_cached(Path(home) / 'config.yaml') or {}).get('cron') or {}
     route = {}
     if isinstance(cron.get('model_provider'), str) and cron['model_provider']:
         route['provider'] = cron['model_provider']
@@ -502,8 +541,7 @@ def notices_mode(home):
     """plugins.entries.hermes-agent-guards/hindsight-reviewer.notices: false is off (reviews still run), "always" also reports a
     review that changed nothing, anything else (default, true) notifies only when a memory changed."""
     try:
-        import hermes_yaml
-        config = hermes_yaml.safe_load((Path(home) / 'config.yaml').read_text(encoding='utf-8')) or {}
+        config = _load_yaml_cached(Path(home) / 'config.yaml') or {}
         entry = ((config.get('plugins') or {}).get('entries') or {}).get('hermes-agent-guards/hindsight-reviewer') or {}
         value = entry.get('notices', True)
     except Exception:

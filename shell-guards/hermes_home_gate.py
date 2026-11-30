@@ -20,7 +20,7 @@ import re
 import shlex
 from typing import Optional
 
-_START = r"(?:^|[;&|\n(`{]|\$\(|\bthen\b|\bdo\b|\belse\b)\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:sudo\s+|command\s+)?"
+_START = r"(?:^|[;&|\n(`{]|\$\(|\bthen\b|\bdo\b|\belse\b)[ \t]*(?:[A-Za-z_][A-Za-z0-9_]*=\S*[ \t]+)*(?:sudo\s+|command\s+)?"
 _SEGMENT_END = re.compile(r"[;\n]|&&|\|\|")
 _HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w[\w.]*)\1")
 _RECURSIVE_RM_FLAGS = re.compile(r"(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)\b")
@@ -269,7 +269,7 @@ def _rsync_delete_target_protected(segment: str) -> bool:
     return _path_level(operands[-1]) in _PROTECTED_LEVELS
 
 
-def hermes_home_violations(command: str) -> list[str]:
+def hermes_home_violations(command: str, *, blanked: Optional[str] = None) -> list[str]:
     """Recursive deletion of the live Hermes home: `$HERMES_HOME`, `~/.hermes`
     (`$HOME/.hermes`, literal absolute forms for any user) and its `profiles`
     subtree itself, an ancestor of it (`~`, `$HOME`, `/home/<user>`,
@@ -279,40 +279,54 @@ def hermes_home_violations(command: str) -> list[str]:
     `python -c`/heredocs; single-quoted mention and heredoc prose are exempt,
     while double-quoted content expands and stays visible."""
     found = []
-    blanked = _strip_heredocs(command)
+    if blanked is None:
+        blanked = _strip_heredocs(command)
     jointed = blanked.replace("\\\n", "")
-    for phrase in _python_delete_phrases(command, jointed):
-        if _python_rmtree_protected(phrase):
-            found.append(_HERMES_HOME_DELETE_MESSAGE)
-            return found
+    if "python" in jointed:
+        for phrase in _python_delete_phrases(command, jointed):
+            if _python_rmtree_protected(phrase):
+                found.append(_HERMES_HOME_DELETE_MESSAGE)
+                return found
+    if "rm" not in jointed and "find" not in jointed and "rsync" not in jointed:
+        return found
+    protected_levels = set(_PROTECTED_LEVELS)
     for segment in _SEGMENT_END.split(jointed):
+        if not segment or segment.isspace():
+            continue
+        has_rm = "rm" in segment
+        has_find = "find" in segment
+        has_rsync = "rsync" in segment
+        if not (has_rm or has_find or has_rsync):
+            continue
         composed = _composed_runner_levels(segment)
-        if _RECURSIVE_RM.search(segment):
+        rm_match = _RECURSIVE_RM.search(segment) if has_rm else None
+        if rm_match is not None:
             levels = set(_segment_operand_levels(segment))
         elif composed is not None:
             levels = composed
         else:
             levels = set()
-        protected = bool(levels & set(_PROTECTED_LEVELS))
-        if _RECURSIVE_RM.search(segment) and protected:
+        protected = bool(levels & protected_levels)
+        if rm_match is not None and protected:
             found.append(_HERMES_HOME_DELETE_MESSAGE)
             continue
         if composed is not None:
             found.append(_HERMES_HOME_DELETE_MESSAGE)
             continue
-        left_levels = set(
-            level for token in _pipe_left_tokens(segment) for level in (_path_level(token),) if level != "none"
-        )
-        if _FIND_DELETE.search(segment) and _find_delete_activates(segment, left_levels):
-            found.append(_HERMES_HOME_DELETE_MESSAGE)
-            continue
-        if _RSYNC_DELETE.search(segment) and _RSYNC_DELETE_FLAG.search(segment):
+        if has_find and _FIND_DELETE.search(segment):
+            left_levels = set(
+                level for token in _pipe_left_tokens(segment) for level in (_path_level(token),) if level != "none"
+            )
+            if _find_delete_activates(segment, left_levels):
+                found.append(_HERMES_HOME_DELETE_MESSAGE)
+                continue
+        if has_rsync and _RSYNC_DELETE.search(segment) and _RSYNC_DELETE_FLAG.search(segment):
             if _rsync_delete_target_protected(segment):
                 found.append(_HERMES_HOME_DELETE_MESSAGE)
     return found
 
 
-_PY_CODE_ARG = re.compile(r"(?:^|[;&|\n(`{]|\$\(|\bthen\b|\bdo\b|\belse\b)\s*python\d?(?:\d\.\d+)?\s+(?:-[^\s-]\S*\s+)*-c\s*")
+_PY_CODE_ARG = re.compile(r"(?:^|[;&|\n(`{]|\$\(|\bthen\b|\bdo\b|\belse\b)[ \t]*python\d?(?:\d\.\d+)?[ \t]+(?:-[^\s-]\S*[ \t]+)*-c[ \t]*")
 _PY_LOADER_LINE = re.compile(r"^\s*(?:sudo\s+)?(?:env\s+\S+=\S+\s+)*python\d?(?:\d\.\d+)?(?:\s|$)")
 
 
