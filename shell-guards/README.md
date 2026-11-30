@@ -23,6 +23,7 @@ Self-contained agent-guards plugin for terminal command hygiene.
 
 ## Rewrites
 
+- Oversized foreground `terminal` results that spilled to disk (`full_output_path` present) are rescued on `transform_tool_result` (after the promoted-process poll rewrite below): `spill_trimmer` reads Hermes's already-redacted spill file, strips CLI/worker wrapper boilerplate from the latest user ask observed read-only via `pre_api_request`, pins head/tail and deduplicated failure/summary anchors alongside query-matching lines strictly inside `tool_output.max_bytes`, and preserves `full_output_path` as the recovery pointer. Non-spilled calls fast-exit untouched; pure JSON documents, explicit `-c` byte/char slices, exhaustive-read asks, files over 4 MiB, and error-free single-file reads without a hidden-middle query match fail closed.
 - The poll-only promoted-process note from Hermes core ("This session cannot receive completion notifications, so poll it with process(action=\"poll\", session_id=...) until it exits") is rewritten by a `transform_tool_result` to the event-driven instruction consistent with the guards: retrieve the outcome with `process_manage(action="wait", session_id=...)` or `process_manage(action="log", session_id=...)`, and when the wait returns interrupted with no new output, end the turn and wait again in a later turn — never poll, never sleep. The note that already carries `notify_on_complete=true` (the completion arrives as a notification) keeps its poll "if you need it sooner" hint.
 
 ## Normalizes
