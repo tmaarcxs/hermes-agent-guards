@@ -1,104 +1,16 @@
 # hermes-agent-guards
 
-A monorepo of self-contained Hermes Agent plugins that prevent recurring agent
-mistakes and keep delegated work moving. Guard checks fail open: an internal
-error never blocks a tool call.
+A monorepo of self-contained Hermes Agent plugins for provider error recovery
+and background Hindsight memory review. Checks fail open: an internal error
+never blocks a turn.
 
-The guards used to ship as one monolithic `agent-guards` plugin. They are
-now independent folders, each with its own `plugin.yaml`, its own
+Each plugin is an independent folder with its own `plugin.yaml`, its own
 `register()`, and no imports into a sibling folder. Install and enable the ones
 you want; they do not depend on each other.
 
 ## The plugins
 
-### `shell-guards` — terminal command hygiene
-
-Answers: *is this shell command safe to run?*
-
-- Blocks `git stash` writes for workers (the stash stack is shared by every worktree), and `process_manage` `poll` (`wait` returns at the process exit).
-- Blocks a `pgrep -f`/`pkill -f` inside a loop, in the foreground *and* in the
-  background: the pattern is part of the loop shell's own command line, so the
-  loop matches itself and never exits (observed: two waiters held 8 h on
-  `while pgrep -f "migrate.py"`). Use `pgrep -x <name>` or test the target
-  directly.
-- Blocks `gh pr merge` without `--match-head-commit` (merges must pin the
-  verified head), `osascript`, and a bare `git push --force`/`-f` (use
-  `--force-with-lease`).
-- Blocks `gh auth switch`/`login`/`logout`/`refresh`: they change the shared
-  active gh account for every Hermes process, so act as another account with
-  `GH_TOKEN=$(gh auth token -u <user>) <command>` instead (default
-  `acme-bot`); `gh auth status`/`token` stay allowed.
-- Blocks an unsigned `git commit`/`git commit --amend` in a repo that requires
-  signed commits: a `github.com` origin whose `origin/<default>` last-20 history
-  is >= 90% signed decides it, from local data only (Azure remotes never
-  require signing); the block message names the exact command with `-S` and the
-  `git config` lines that make signing permanent. Verdict cached per repo for
-  10 minutes, no network, fails open.
-- Blocks recursive deletion of a live Hermes home (`rm` with a recursive flag,
-  `find -delete`, `rsync --delete` on a protected destination, python
-  `rmtree`-family calls), including through a runner chain after a pipe.
-- Blocks a `gh pr create --base` or `az repos pr create --target-branch`/`-t`
-  (and a `git checkout -b`/`switch -c`/`worktree add -b`/`branch` start point)
-  that names a long-lived integration branch (`main`, `master`, `develop`,
-  `trunk`, `dev`) different from the repo's real default branch — read from
-  `refs/remotes/origin/HEAD` in the command's repo, never hard-coded; a stacked
-  PR on a feature or release branch and an omitted base pass, and so does a
-  promotion PR whose head (`--head`/`-H`, Azure `--source-branch`, or the
-  branch checked out in the call's repo) is the default branch; the block
-  message gives the corrected command with the real default branch, swapping
-  only the flagged branch so quoted `--title`/`--body` text is preserved
-  verbatim (and naming the passing call shape when no single edit works).
-- Turns `notify=true` on for a bounded `background=true` terminal job that declares no outcome
-  channel (`notify=true`, a notify pattern list, or a positive `heartbeat`), so its completion
-  event wakes the agent. Workers get the insert directly; the lead gets a block whose message
-  names the exact call shape.
-- Blocks a `paas-promote` dispatch to `des` without the `auto-approval` label, in both dispatch
-  shapes (`gh workflow run` and the raw JSON `curl .../workflows/dispatches` POST) and after
-  stripping whitespace around `LABELS` items.
-- Blocks `kanban_attach` with more than 256 characters of inline base64
-  (attach by path instead) and normalizes known-bad optional arguments.
-- Rewrites a `terminal`/`process_manage wait` `timeout` above the call
-  deadline (`timeouts.tools.sequential_call`, else 420 s) down to 15 s under
-  it (405 by default) so the tool's own timeout returns partial output
-  instead of the host killing the whole slot; a `terminal` result whose own
-  rewritten timeout killed it gets a note naming the
-  `background=true, notify=true` replacement call (the host's own deadline
-  kill produces a result no transform hook sees, so those deaths stay
-  silent).
-
-### `workspace-guards` — where writes may go
-
-Answers: *is this path one the agent may write to?*
-
-- Blocks writes (`write_file`, `patch`, terminal commands, git mutations,
-  inline python file writes) that target anything outside the card's own task
-  workspace: the protected Hermes tree (`~/.hermes` config, plugins, kanban
-  state), the host's main checkouts, other workers' workspaces.
-- Blocks creating a new top-level entry directly under the home directory,
-  resolving the command's real cwd from the terminal tool's `workdir` argument
-  and the session's recorded cwd, not only an in-string `cd`; the block message
-  names the exact workspace-targeted rewrite of the offending call
-  (`mkdir -p $HERMES_KANBAN_WORKSPACE/<name>`).
-- Blocks writes (`write_file`, `patch`, terminal redirect/tee/sed -i/perl -i,
-  inline python/perl writes, `cp`/`mv`/`rm`/`touch`/`mkdir`, `git checkout --`/
-  `restore`/`apply`, any mutating git call run in it via `-C`, `cd` or the
-  tool's `workdir`, `sh -c` scripts and python heredoc writes) that target an
-  installed plugin checkout
-  (`~/.hermes/plugins/<name>/` or `~/.hermes/profiles/<profile>/plugins/<name>/`
-  whose nearest git work tree carries an origin remote) and names the exact
-  cycle instead: the matching working clone under `~/git_repos`, its
-  `git worktree add` command, and `hermes -p <profile> plugins update <name>`
-  for every installed copy.
-
-### `text-guards` — the em dash and the section sign in the reply
-
-Answers: *does the reply carry a character the operator forbids?*
-
-- `transform_llm_output` rewrites the final reply before delivery and before it is stored: a spaced em dash becomes a comma, a line-leading one a hyphen bullet, one between digits a hyphen, and the section sign a single space.
-- Fenced blocks and inline code are left alone, and tool arguments are never rewritten.
-- Returns `None` when there is nothing to clean; never blocks a call; fails open.
-
-### `provider-guards` upstream provider failures
+### `provider-guards` — upstream provider failures
 
 Answers: *can narrowly identified upstream failures recover?*
 
@@ -106,15 +18,20 @@ Answers: *can narrowly identified upstream failures recover?*
 - Copilot HTTP 400 with both `upstream_request_rejected` and the exact message `The model provider rejected the request.` permits configured fallback without retrying the rejected primary.
 - Other errors, including explicit content-policy and parameter failures, stay with the core. Fails open; no Hermes core or model-configuration changes.
 
+### `hindsight-reviewer` — background Hindsight memory review
+
+Answers: *did recalled Hindsight memories hold up against the user's message?*
+
+- Reviews injected memories at end of turn in the background against the user's message, confirming or retiring stale entries without blocking the active reply.
+- Supports Telegram private chats, native Desktop turns, and remote Desktop WebSocket sessions; unattended and unsupported surfaces stay idle.
+
 Each folder's `README.md` documents its own rules in full.
 
 ## Install
 
 ```
-hermes plugins install tmaarcxs/hermes-agent-guards#shell-guards
-hermes plugins install tmaarcxs/hermes-agent-guards#workspace-guards
-hermes plugins install tmaarcxs/hermes-agent-guards#recall-guards
-hermes plugins install tmaarcxs/hermes-agent-guards#text-guards
+hermes plugins install tmaarcxs/hermes-agent-guards#provider-guards
+hermes plugins install tmaarcxs/hermes-agent-guards#hindsight-reviewer
 ```
 
 The `#<subdir>` fragment is the CLI's subdirectory syntax (see
@@ -131,19 +48,11 @@ then refuses to move it. Install without `--ref`, and `hermes plugins update
 ## Layout
 
 ```
-shell-guards/       one self-contained plugin (modules + plugin.yaml + tests)
-workspace-guards/   one self-contained plugin
-recall-guards/      one self-contained plugin
-text-guards/        one self-contained plugin (the em dash and the section sign in the reply)
-provider-guards/    one self-contained plugin (upstream HTTP 424 retry / Copilot rejection fallback)
-tests/              cross-plugin checks (helper-copy divergence, transform winner)
-pytest.ini          runs all folders plus tests/ in one command
+provider-guards/     one self-contained plugin (upstream HTTP 424 retry / Copilot rejection fallback)
+hindsight-reviewer/  one self-contained plugin (background Hindsight memory review)
+tests/               cross-plugin, E2E, privacy, and scanner checks
+pytest.ini           runs all folders plus tests/ in one command
 ```
-
-The two small shared-library helpers (`RETRY_INSTRUCTION`, `configured_worker()`)
-are deliberately duplicated per folder instead of shared: a common plugin would
-re-introduce a load-order dependency across otherwise independent plugins.
-`tests/test_helper_copies_agree.py` fails when the copies drift apart.
 
 ## Reviewer model failover
 
