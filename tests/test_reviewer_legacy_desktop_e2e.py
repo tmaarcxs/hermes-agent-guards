@@ -149,7 +149,7 @@ def test_legacy_desktop_at_serve_websocket(scenario, tmp_path):
     (home / "config.yaml").write_text(yaml.safe_dump(cfg))
     (home / ".env").write_text("OPENAI_API_KEY=synthetic\n")
     (home / "hindsight").mkdir()
-    (home / "hindsight/config.json").write_text(json.dumps({"mode": "cloud", "api_url": base, "api_key": "synthetic", "bank_id": "synthetic", "recall_sync": True, "auto_retain": False}))
+    (home / "hindsight/config.json").write_text(json.dumps({"mode": "cloud", "api_url": base, "api_key": "synthetic", "bank_id": "synthetic", "recall_sync": True, "auto_retain": False, "recall_cron": True}))
     env = {k: os.environ[k] for k in ("PATH", "LANG", "SSL_CERT_FILE", "SYSTEMROOT") if k in os.environ}
     env.update(HERMES_HOME=str(home), HOME=str(tmp_path), TMPDIR=str(tmp_path), HERMES_DISABLE_LAZY_INSTALLS="1", HERMES_DESKTOP="1", HERMES_DASHBOARD_SESSION_TOKEN="synthetic-loopback-token", HERMES_ACCEPT_HOOKS="1", PYTHONPATH=str(CORE))
     if scenario == "delegated":
