@@ -1,0 +1,13 @@
+name: read-streak-guard
+version: "0.1.0"
+description: >-
+  Track consecutive single-call read-only terminal turns per session and append
+  a compact batching reminder once the streak reaches three. Parallel calls,
+  compound commands, batch CLIs, writes, and non-zero exits reset the streak.
+  Fails open on malformed input.
+author: "tmaarcxs"
+kind: standalone
+hooks:
+  - transform_tool_result
+provides_hooks:
+  - transform_tool_result

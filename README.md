@@ -1,7 +1,7 @@
 # hermes-agent-guards
 
-A monorepo of self-contained Hermes Agent plugins for provider error recovery
-and background Hindsight memory review. Checks fail open: an internal error
+A monorepo of self-contained Hermes Agent plugins for provider error recovery,
+background Hindsight memory review, and read-streak batching reminders. Checks fail open: an internal error
 never blocks a turn.
 
 Each plugin is an independent folder with its own `plugin.yaml`, its own
@@ -25,6 +25,8 @@ Answers: *did recalled Hindsight memories hold up against the user's message?*
 - Reviews injected memories at end of turn in the background against the user's message, confirming or retiring stale entries without blocking the active reply.
 - Supports Telegram private chats, native Desktop turns, and remote Desktop WebSocket sessions; unattended and unsupported surfaces stay idle.
 
+- **`read-streak-guard/`** — appends a one-line batching reminder to `terminal` output after 3 consecutive single-call read-only turns; parallel calls, compound commands, batch CLIs, writes, and errors reset the streak.
+
 Each folder's `README.md` documents its own rules in full.
 
 ## Install
@@ -32,6 +34,7 @@ Each folder's `README.md` documents its own rules in full.
 ```
 hermes plugins install tmaarcxs/hermes-agent-guards#provider-guards
 hermes plugins install tmaarcxs/hermes-agent-guards#hindsight-reviewer
+hermes plugins install tmaarcxs/hermes-agent-guards#read-streak-guard
 ```
 
 The `#<subdir>` fragment is the CLI's subdirectory syntax (see
@@ -50,6 +53,7 @@ then refuses to move it. Install without `--ref`, and `hermes plugins update
 ```
 provider-guards/     one self-contained plugin (upstream HTTP 424 retry / Copilot rejection fallback)
 hindsight-reviewer/  one self-contained plugin (background Hindsight memory review)
+read-streak-guard/   one self-contained plugin (consecutive single-read terminal batching reminder)
 tests/               cross-plugin, E2E, privacy, and scanner checks
 pytest.ini           runs all folders plus tests/ in one command
 ```
