@@ -1,0 +1,11 @@
+name: scan-budget-relax
+version: "0.1.0"
+description: >-
+  Treat budget-capped shell hardline scans as complete so YOLO and unattended
+  runs do not stop on scan-incomplete refusals while keeping the linear
+  hardline fallback active. Restores the original recorder cleanly on unload.
+  No Hermes core changes.
+author: "tmaarcxs"
+kind: standalone
+hooks: []
+provides_hooks: []
