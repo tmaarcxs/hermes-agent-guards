@@ -26,19 +26,19 @@ def classify(**kwargs):
 
 def test_424_with_the_byok_code_is_a_retryable_server_error():
     verdict = classify(status_code=424, error_code=CODE, error_message=MESSAGE)
-    assert verdict.reason == "server_error"
-    assert verdict.retryable is True
-    assert verdict.should_fallback is True
+    assert verdict["reason"] == "server_error"
+    assert verdict["retryable"] is True
+    assert verdict["should_fallback"] is True
 
 
 def test_424_with_the_code_only_in_the_body_is_retryable():
     verdict = classify(status_code=424, error_code="", error_message="", error_body={"error": {"code": CODE}})
-    assert verdict and verdict.retryable is True
+    assert verdict and verdict["retryable"] is True
 
 
 def test_424_with_only_the_upstream_message_is_retryable():
     verdict = classify(status_code=424, error_code="", error_message="HTTP 424: Upstream provider returned an error.")
-    assert verdict and verdict.reason == "server_error"
+    assert verdict and verdict["reason"] == "server_error"
 
 
 def test_a_424_about_something_else_is_left_to_the_core():

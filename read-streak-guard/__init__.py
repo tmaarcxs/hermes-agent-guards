@@ -17,10 +17,13 @@ import threading
 from collections import OrderedDict
 from typing import Any, Optional
 
-from hermes_sdk import Plugin, tool
-from hermes_sdk.hooks import ReplaceResult
-
-plugin = Plugin()
+try:
+    from hermes_sdk import Plugin, tool
+    from hermes_sdk.hooks import ReplaceResult
+except ModuleNotFoundError as error:
+    if error.name != "hermes_sdk":
+        raise
+    Plugin = None
 
 DEFAULT_THRESHOLD = 3
 MAX_SESSIONS = 512
@@ -241,10 +244,17 @@ def transform_tool_result(
         return None
 
 
-@plugin.on(tool.transform_result)
-def on_tool_result(ctx, event):
-    text = transform_tool_result(
-        event.tool_name, event.args, event.result, session_id=event.session_id or "",
-        task_id=event.task_id, api_request_id=event.api_request_id or "", turn_id=event.turn_id or "", status=event.status,
-    )
-    return ReplaceResult(text) if text is not None else None
+if Plugin is None:
+    def register(ctx: Any) -> None:
+        """Entry point for a Hermes that has no plugin SDK yet."""
+        ctx.register_hook("transform_tool_result", transform_tool_result)
+else:
+    plugin = Plugin()
+
+    @plugin.on(tool.transform_result)
+    def on_tool_result(ctx, event):
+        text = transform_tool_result(
+            event.tool_name, event.args, event.result, session_id=event.session_id or "",
+            task_id=event.task_id, api_request_id=event.api_request_id or "", turn_id=event.turn_id or "", status=event.status,
+        )
+        return ReplaceResult(text) if text is not None else None
