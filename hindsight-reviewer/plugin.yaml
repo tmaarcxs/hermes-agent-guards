@@ -1,5 +1,5 @@
 name: hindsight-reviewer
-version: "0.22.2"
+version: "0.22.3"
 description: >-
   Native Desktop turns use the active owner-bound background review sender (review.summary),
   not a Telegram adapter. Unbound, non-Desktop local and unattended local turns stay idle.
@@ -22,6 +22,10 @@ description: >-
 author: "kur4i"
 kind: standalone
 hooks:
+  - pre_gateway_dispatch
+  - post_gateway_admission
+  - post_llm_call
+provides_hooks:
   - pre_gateway_dispatch
   - post_gateway_admission
   - post_llm_call
