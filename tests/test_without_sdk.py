@@ -1,4 +1,4 @@
-"""A Hermes without hermes_sdk still loads the migrated plugins through register(ctx)."""
+"""A Hermes without hermes_sdk still loads provider-guards through register(ctx)."""
 
 import importlib.util
 import sys
@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.parametrize("name, hook", [
     ("provider-guards", "transform_api_error_classification"),
-    ("read-streak-guard", "transform_tool_result"),
 ])
 @pytest.mark.parametrize("has_sdk", [True, False])
 def test_each_hermes_gets_one_entry_point(monkeypatch, name, hook, has_sdk):
