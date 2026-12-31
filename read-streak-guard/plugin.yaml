@@ -1,5 +1,6 @@
 name: read-streak-guard
-version: "0.1.0"
+version: "0.2.0"
+requires_hermes: ">=1.1.2"
 description: >-
   Track consecutive single-call read-only terminal turns per session and append
   a compact batching reminder once the streak reaches three. Parallel calls,
