@@ -17,6 +17,11 @@ import threading
 from collections import OrderedDict
 from typing import Any, Optional
 
+from hermes_sdk import Plugin, tool
+from hermes_sdk.hooks import ReplaceResult
+
+plugin = Plugin()
+
 DEFAULT_THRESHOLD = 3
 MAX_SESSIONS = 512
 
@@ -236,6 +241,10 @@ def transform_tool_result(
         return None
 
 
-def register(ctx: Any) -> None:
-    """Register the ``transform_tool_result`` hook with Hermes."""
-    ctx.register_hook("transform_tool_result", transform_tool_result)
+@plugin.on(tool.transform_result)
+def on_tool_result(ctx, event):
+    text = transform_tool_result(
+        event.tool_name, event.args, event.result, session_id=event.session_id or "",
+        task_id=event.task_id, api_request_id=event.api_request_id or "", turn_id=event.turn_id or "", status=event.status,
+    )
+    return ReplaceResult(text) if text is not None else None

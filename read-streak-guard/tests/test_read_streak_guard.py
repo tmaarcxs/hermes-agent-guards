@@ -3,7 +3,8 @@
 import importlib.util
 import json
 from pathlib import Path
-from unittest.mock import MagicMock
+
+from hermes_sdk.hooks import ToolResultReady
 
 PLUGIN_PATH = Path(__file__).resolve().parent.parent / "__init__.py"
 
@@ -22,9 +23,20 @@ def _ok_result(text: str = "ok") -> str:
 
 def test_registers_canonical_hook_name():
     mod = _load_plugin()
-    ctx = MagicMock()
-    mod.register(ctx)
-    ctx.register_hook.assert_called_once_with("transform_tool_result", mod.transform_tool_result)
+    assert mod.plugin.declarations()["provides_hooks"] == ["transform_tool_result"]
+
+
+def test_the_sdk_hook_replaces_the_third_result():
+    mod = _load_plugin()
+    replies = [
+        mod.on_tool_result(None, ToolResultReady(
+            tool_name="terminal", args={"command": f"cat {n}"}, result=_ok_result(),
+            session_id="sdk", api_request_id=f"r{n}", status="ok",
+        ))
+        for n in range(3)
+    ]
+    assert replies[:2] == [None, None]
+    assert "batch-nudge: 3" in json.loads(replies[2].text)["output"]
 
 
 def test_nudges_on_third_and_sixth_consecutive_single_readonly_turns():
