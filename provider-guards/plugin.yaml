@@ -1,6 +1,5 @@
 name: provider-guards
-version: "0.3.0"
-requires_hermes: ">=1.1.2"
+version: "0.3.1"
 description: >-
   Recover narrowly identified upstream failures through the classification hook.
   HTTP 424 BYOK failures remain retryable. Copilot HTTP 400 with the exact
