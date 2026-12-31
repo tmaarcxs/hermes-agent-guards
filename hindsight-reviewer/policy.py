@@ -91,7 +91,8 @@ def propose(llm, cases, route=None, context=None, stats=None):
             _row_result(stats, {'id': case['id'], 'decision': 'uncertain', 'reason': 'missing'})
             output.append({'id': case['id'], 'decision': 'uncertain', 'category': 'uncertain', 'evidence_quote': ''})
             continue
-        quote = row.get('evidence_quote')
+        quote = '' if row.get('evidence_quote') is None else row['evidence_quote']
+        row = {**row, 'evidence_quote': quote}
         if (row.get('decision') not in {'keep','candidate','uncertain'}
                 or row.get('category') not in {'protected','other','uncertain'} or not isinstance(quote, str)):
             stats['rejected_rows'] += 1

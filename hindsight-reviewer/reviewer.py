@@ -66,7 +66,7 @@ DETAIL_SURFACES = frozenset({'desktop', 'gui'})
 DETAIL_LIMIT = 5
 DETAIL_TEXT = 80
 JOURNAL_TEXT = 500
-VERSION = '0.22.1'
+VERSION = '0.22.3'
 
 
 def notice(items):

@@ -727,6 +727,18 @@ def test_the_noise_schema_accepts_null_fields_so_a_null_cannot_reject_a_batch():
         jsonschema.validate({"items": [row]}, policy.NOISE_SCHEMA)
 
 
+def test_a_null_quote_counts_as_empty_and_never_makes_a_candidate():
+    cases = [{"id": i, "memory": "memory %s about the billing service" % i, "date": "", "evidence": "x"} for i in "abc"]
+    llm = types.SimpleNamespace(complete_structured=lambda **k: _structured({"items": [
+        {"id": "a", "decision": "keep", "category": "other", "evidence_quote": None},
+        {"id": "b", "decision": "candidate", "category": "other", "evidence_quote": None},
+        {"id": "c", "decision": "keep", "category": "other", "evidence_quote": 7}]}))
+    stats = Counter()
+    rows = policy.propose(llm, cases, stats=stats)
+    assert [r["decision"] for r in rows] == ["keep", "uncertain", "uncertain"]
+    assert stats["rejected_rows"] == 1 and stats["decided"] == 2
+
+
 def test_a_non_string_duplicate_target_rejects_its_row():
     cases = [{"id": "m%d" % n, "memory": "memory number %d about the billing service" % n, "date": ""} for n in range(2)]
     rows = lambda cs: [_noise_row(cs[0], "noise", "fragment", 7), _noise_row(cs[1], "noise", "fragment")]
