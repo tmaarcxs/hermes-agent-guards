@@ -1,5 +1,5 @@
 name: scan-budget-relax
-version: "0.1.0"
+version: "0.1.1"
 description: >-
   Treat budget-capped shell hardline scans as complete so YOLO and unattended
   runs do not stop on scan-incomplete refusals while keeping the linear

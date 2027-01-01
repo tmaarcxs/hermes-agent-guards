@@ -184,3 +184,18 @@ def test_hermes_core_gate_allows_budget_tripped_benign_and_blocks_hardline_fallb
     restored = gate.check_all_command_guards(benign, "local")
     assert restored["approved"] is False
     assert "too long or complex for the approval guard" in (restored.get("message") or "")
+
+
+def test_extra_arguments_reach_hermes_and_tuple_cache_is_cleared():
+    plugin = _load_plugin()
+    mod = types.ModuleType("fake_parser_budget")
+    calls = []
+    mod._scans = {"stale": (False, ()), "done": (True, ())}
+    mod.record_scan = lambda command, complete, wipes=(): calls.append((command, complete, wipes))
+    assert plugin.install(mod) is True
+    assert mod._scans == {"done": (True, ())}
+    wipes = (("key", ("/dev/sda",)),)
+    mod.record_scan("cmd", False, wipes)
+    mod.record_scan("cmd", False, wipes=wipes)
+    mod.record_scan("cmd", False)
+    assert calls == [("cmd", True, wipes), ("cmd", True, wipes), ("cmd", True, ())]

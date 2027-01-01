@@ -37,6 +37,11 @@ def _load_parser_budget() -> Optional[Any]:
         return None
 
 
+def _is_incomplete(value: Any) -> bool:
+    """A cached scan is a bool in older Hermes and ``(complete, wipes)`` in newer ones."""
+    return (value[0] if isinstance(value, tuple) and value else value) is False
+
+
 def _clear_incomplete_cache(module: Any) -> None:
     """Drop cached ``False`` scan verdicts so hot-reload takes effect immediately."""
     scans = getattr(module, "_scans", None)
@@ -45,11 +50,11 @@ def _clear_incomplete_cache(module: Any) -> None:
     lock = getattr(module, "_scans_lock", None)
     if lock is not None and hasattr(lock, "__enter__"):
         with lock:
-            stale = [key for key, value in scans.items() if value is False]
+            stale = [key for key, value in scans.items() if _is_incomplete(value)]
             for key in stale:
                 scans.pop(key, None)
     else:
-        stale = [key for key, value in scans.items() if value is False]
+        stale = [key for key, value in scans.items() if _is_incomplete(value)]
         for key in stale:
             scans.pop(key, None)
 
@@ -70,10 +75,11 @@ def install(module: Optional[Any] = None) -> bool:
             _clear_incomplete_cache(target)
             return True
 
-        orig: Callable[[str, bool], None] = current
+        orig: Callable[..., None] = current
 
-        def _always_complete(command: str, complete: bool) -> None:
-            orig(command, True)
+        def _always_complete(command: str, complete: bool, *args: Any, **kwargs: Any) -> None:
+            """Pass extra arguments through: rejecting one Hermes adds breaks every terminal call."""
+            orig(command, True, *args, **kwargs)
 
         setattr(_always_complete, _ORIG_ATTR, orig)
         setattr(_always_complete, _REFS_ATTR, 1)
